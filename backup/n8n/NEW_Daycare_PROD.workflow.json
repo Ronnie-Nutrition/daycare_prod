@@ -1,0 +1,1809 @@
+{
+  "updatedAt": "2026-02-02T02:28:00.404Z",
+  "createdAt": "2026-01-31T15:59:00.390Z",
+  "id": "lKRO0XpzVERtyBcFbNutG",
+  "name": "NEW: Daycare (PROD) - FIXED POLLING",
+  "description": null,
+  "active": true,
+  "isArchived": false,
+  "nodes": [
+    {
+      "parameters": {
+        "jsCode": "// Normalize baby_id into baby_code (001, 002, ...)\nconst raw = ($json.baby_id_raw ?? '').toString();\nconst m = raw.match(/(\\d+)/);\nif (!m) throw new Error(`Invalid baby_id: ${raw}`);\nconst n = parseInt(m[1], 10);\nif (!Number.isFinite(n) || n <= 0) throw new Error(`Invalid baby_id: ${raw}`);\nconst baby_code = String(n).padStart(3, '0');\n\n// Pull avatar fileId from webhook if provided\nconst avatarUrl = $json.body?.avatarUrl ?? $json.avatarUrl ?? '';\nlet avatar_file_id = $json.body?.avatarFileId ?? $json.avatarFileId ?? '';\nif (!avatar_file_id && avatarUrl) {\n  const mm = String(avatarUrl).match(/\\/d\\/([^\\/]+)/);\n  if (mm) avatar_file_id = mm[1];\n}\n\n// basic slug for filenames\nconst slug = ($json.scriptText || 'video')\n  .toLowerCase()\n  .replace(/[^a-z0-9]+/g, '-')\n  .replace(/(^-|-$)/g, '')\n  .slice(0, 40) || 'video';\n\nreturn [{ json: { ...$json, baby_code, slug, avatar_file_id } }];"
+      },
+      "id": "ef95acb8-d899-44dd-9329-7588ccc8e53f",
+      "name": "Normalize baby_id -> baby_code",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1616,
+        1648
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "operation": "list",
+        "useQueryString": true,
+        "queryString": "={{`'${$json.avatarFolderId}' in parents and trashed = false and name contains 'baby_${$json.baby_code}'`}}",
+        "limit": 1,
+        "options": {}
+      },
+      "id": "369a7fcb-7fbe-4b44-97ea-369d801ae609",
+      "name": "Drive - Search Avatar",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 1,
+      "position": [
+        -1392,
+        1648
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "GXqcHjxoD3wmCcKq",
+          "name": "Google_AZTeam_Drive"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "operation": "download",
+        "fileId": "={{$json.avatar_file_id || $json.id}}",
+        "options": {}
+      },
+      "id": "f84e4ec7-b8e6-4793-bfad-9ea7d018dfef",
+      "name": "Drive - Download Avatar",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 1,
+      "position": [
+        -1152,
+        1648
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "GXqcHjxoD3wmCcKq",
+          "name": "Google_AZTeam_Drive"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "baby_id_raw",
+              "value": "={{$json.body?.baby_id ?? $json.baby_id ?? ''}}"
+            },
+            {
+              "name": "scriptText",
+              "value": "={{$json.body?.script ?? $json.script ?? 'A quick daycare promo script goes here.'}}"
+            },
+            {
+              "name": "avatarFolderId",
+              "value": "15nnhwH1k_0pSi1v-OrqbFim0HMJJPdxF"
+            },
+            {
+              "name": "driveFolderId",
+              "value": "1xXyWn8mtROPowRKsMPCW3qgzmxLhh36Q"
+            },
+            {
+              "name": "hedraBaseUrl",
+              "value": "https://api.hedra.com/web-app/public"
+            },
+            {
+              "name": "aspect_ratio",
+              "value": "9:16"
+            },
+            {
+              "name": "resolution",
+              "value": "540p"
+            },
+            {
+              "name": "elevenVoiceUrl",
+              "value": "=https://api.elevenlabs.io/v1/text-to-speech/gJx1vCzNCD1EQHT212Ls"
+            }
+          ],
+          "number": [
+            {
+              "name": "duration_ms",
+              "value": 15000
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "18b36bb4-b1e6-4f8f-be73-b5c2cd1f9a74",
+      "name": "Set Inputs (replace in real flow)1",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 2,
+      "position": [
+        -1824,
+        1712
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{$json.elevenVoiceUrl}}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "=content-type",
+              "value": "=application/json"
+            },
+            {
+              "name": "=accept",
+              "value": "=audio/mpeg"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ text: $json.scriptText, model_id: \"eleven_monolingual_v1\" }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          }
+        }
+      },
+      "id": "cec4439d-54ef-4f0e-aa79-36a089333e50",
+      "name": "ElevenLabs TTS (MP3 binary)1",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        -1328,
+        1936
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "GBtKBXlCnjhX91PM",
+          "name": "Eleven_Labs_API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{$json.hedraBaseUrl + '/assets'}}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "=content-type",
+              "value": "=application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"name\":\"avatar.png\",\"type\":\"image\"}",
+        "options": {}
+      },
+      "id": "d2bfd8ce-9d76-4d8f-b147-bb0206524cc4",
+      "name": "Hedra - Create Image Asset1",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        -880,
+        1536
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "QudHuJxH99e8NApE",
+          "name": "Hedra_API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{$node['Set Inputs (replace in real flow)1'].json.hedraBaseUrl + '/assets/' + $node['Hedra - Create Image Asset1'].json.id + '/upload'}}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "=file",
+              "inputDataFieldName": "=image"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "f850b0ca-21b5-4446-8809-45bf2e4e2487",
+      "name": "Hedra - Upload Image File1",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        -640,
+        1536
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "QudHuJxH99e8NApE",
+          "name": "Hedra_API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{$json.hedraBaseUrl + '/assets'}}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "=content-type",
+              "value": "=application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"name\":\"voice.mp3\",\"type\":\"audio\"}",
+        "options": {}
+      },
+      "id": "c2813b57-5d3f-496c-b26d-46939e4299b0",
+      "name": "Hedra - Create Audio Asset1",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        -880,
+        1904
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "QudHuJxH99e8NApE",
+          "name": "Hedra_API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{$node['Set Inputs (replace in real flow)1'].json.hedraBaseUrl + '/assets/' + $node['Hedra - Create Audio Asset1'].json.id + '/upload'}}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "=file",
+              "inputDataFieldName": "=audio"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "8c0a04c6-705f-4779-92a5-62d84b710fd4",
+      "name": "Hedra - Upload Audio File1",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        -640,
+        1904
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "QudHuJxH99e8NApE",
+          "name": "Hedra_API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "={{$node['Set Inputs (replace in real flow)1'].json.hedraBaseUrl + '/models'}}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      },
+      "id": "9d8b32e2-d012-4352-b1aa-e1b4f88282d7",
+      "name": "Hedra - Get Models1",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        -400,
+        1712
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "QudHuJxH99e8NApE",
+          "name": "Hedra_API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{$node['Set Inputs (replace in real flow)1'].json.hedraBaseUrl + '/generations'}}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "=content-type",
+              "value": "=application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"type\": \"video\",\n  \"ai_model_id\": $node['Pick Hedra Model1'].json.model_id,\n  \"start_keyframe_id\": $node['Hedra - Create Image Asset1'].json.id,\n  \"audio_id\": $node['Hedra - Create Audio Asset1'].json.id,\n  \"generated_video_inputs\": {\n    \"text_prompt\": $node['Set Inputs (replace in real flow)1'].json.scriptText,\n    \"resolution\": $node['Set Inputs (replace in real flow)1'].json.resolution,\n    \"aspect_ratio\": $node['Set Inputs (replace in real flow)1'].json.aspect_ratio,\n    \"duration_ms\": $node['Set Inputs (replace in real flow)1'].json.duration_ms\n  }\n}",
+        "options": {}
+      },
+      "id": "dc180a1a-0f1b-48ac-bea0-2e8c9d89ab38",
+      "name": "Hedra - Create Generation1",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        64,
+        1712
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "QudHuJxH99e8NApE",
+          "name": "Hedra_API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "={{$node['Set Inputs (replace in real flow)1'].json.hedraBaseUrl + '/generations/' + $node['Hedra - Create Generation1'].json.id + '/status'}}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      },
+      "id": "5717182e-1db8-45ae-aa61-ede1bd6bd1bc",
+      "name": "Hedra - Get Status1",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        288,
+        1712
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "QudHuJxH99e8NApE",
+          "name": "Hedra_API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// ============================================\n// HEDRA STATUS CHECKER - Handles all 3 states\n// ============================================\n// This replaces the simple IF node to properly check\n// BOTH status AND download_url existence\n\nconst status = ($json.status || '').toLowerCase();\nconst downloadUrl = $json.download_url || null;\nconst errorMsg = $json.error_message || $json.error || 'Unknown Hedra error';\n\n// Log for debugging (visible in n8n execution)\nconsole.log(`Hedra Status: ${status}, Download URL exists: ${!!downloadUrl}`);\n\n// STATE 1: Error - throw immediately\nif (status === 'error' || status === 'failed') {\n  throw new Error(`Hedra generation failed: ${errorMsg}`);\n}\n\n// STATE 2: Complete AND download_url exists - ready to download\nif (status === 'complete' && downloadUrl) {\n  return [\n    {\n      json: {\n        ...$json,\n        ready: true,\n        download_url: downloadUrl\n      }\n    }\n  ];\n}\n\n// STATE 3: Still processing (or complete but no URL yet)\n// This goes to the FALSE output → Wait → Loop back\nreturn [\n  {\n    json: {\n      ...$json,\n      ready: false,\n      current_status: status\n    }\n  }\n];"
+      },
+      "id": "b9567edb-6d3a-495f-a173-abab437d9283",
+      "name": "Check Status & URL",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        512,
+        1712
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{$json.ready}}",
+              "value2": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "d03fe844-4b73-4f54-8735-aae64d0f0eb0",
+      "name": "IF Ready to Download?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        736,
+        1712
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 10,
+        "unit": "seconds"
+      },
+      "id": "ae68ae58-9d6c-4d5c-99f5-b11f91cabb2d",
+      "name": "Wait 10s (Polling)",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1,
+      "position": [
+        960,
+        1824
+      ],
+      "webhookId": "906c3329-f547-46b5-8c9c-faf2cd0a8b14"
+    },
+    {
+      "parameters": {
+        "url": "={{$json.download_url}}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          }
+        }
+      },
+      "id": "71dd8f46-38cf-4145-97fc-fe0c5ae2cf88",
+      "name": "Download MP4 (presigned)1",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        960,
+        1632
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "binaryData": true,
+        "binaryPropertyName": "video",
+        "name": "={{$now.toFormat('yyyy-LL-dd') + '_baby_' + $json.baby_code + '_' + $json.slug + '.mp4'}}",
+        "options": {}
+      },
+      "id": "c8c8f106-8bf1-46a8-9de7-8282dc35faab",
+      "name": "Drive - Upload MP4",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 1,
+      "position": [
+        1392,
+        1712
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "GXqcHjxoD3wmCcKq",
+          "name": "Google_AZTeam_Drive"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Rename incoming binary to binary.image\nif (!$binary || Object.keys($binary).length === 0) {\n  throw new Error('No binary found. Expected avatar image binary.');\n}\n\n// Prefer Google Drive download key 'data' if present\nconst srcName = $binary.data ? 'data' : ($binary['Photo 1'] ? 'Photo 1' : Object.keys($binary)[0]);\n\nreturn [{\n  json: $json,\n  binary: {\n    image: $binary[srcName]\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1600,
+        1904
+      ],
+      "id": "2cfab60d-8481-4565-9199-927afb785c07",
+      "name": "Normalize Avatar Binary Image1"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Normalize ElevenLabs MP3 binary output to binary.audio\nif (!$binary || Object.keys($binary).length === 0) {\n  throw new Error(\"No binary from ElevenLabs. In the ElevenLabs HTTP node set Response Format = File and use your ElevenLabs credential.\");\n}\n\n// ElevenLabs often returns binary under 'data' but sometimes another key\nconst src = $binary.data ? \"data\" : Object.keys($binary)[0];\n\nreturn [{\n  json: $json,\n  binary: {\n    ...$binary,\n    audio: $binary[src]\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1136,
+        1920
+      ],
+      "id": "74e2814d-d906-4b17-942c-3d8eec1b9e50",
+      "name": "Normalize ElevenLabs Binary → audio1"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Pick the first Hedra model from GET /models\n// Input to this node should be the output of \"Hedra - Get Models\"\nconst models = $json;\n\nif (!Array.isArray(models) || models.length === 0) {\n  throw new Error(\"No models returned from Hedra. Check Hedra credential (x-api-key) on the Get Models node.\");\n}\n\nreturn [{\n  json: {\n    ...$json,\n    model_id: models[0].id\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -192,
+        1712
+      ],
+      "id": "412fcb8a-c978-4123-ace0-c61ef6ab956e",
+      "name": "Pick Hedra Model1"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Normalize downloaded MP4 binary to binary.video for Google Drive upload\nif (!$binary || Object.keys($binary).length === 0) {\n  throw new Error(\"No binary MP4 found. Make sure 'Download MP4 (presigned)' has Response Format = File.\");\n}\n\n// n8n often stores file binary under 'data'\nconst src = $binary.data ? \"data\" : Object.keys($binary)[0];\n\nreturn [{\n  json: $json,\n  binary: {\n    video: $binary[src]\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1152,
+        1712
+      ],
+      "id": "1d0f2344-1b17-47f4-b5d6-d9063f7e6cd6",
+      "name": "Normalize MP4 Binary → video1"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "daycare-video-9f4c2a7b2d8e4c8f",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -2080,
+        1712
+      ],
+      "id": "8a42a796-0e81-4775-8882-c00eb21bc504",
+      "name": "Webhook1",
+      "webhookId": "8e73758c-fe9a-40f5-b8d4-22b9d4cf0f2f"
+    }
+  ],
+  "connections": {
+    "Normalize baby_id -> baby_code": {
+      "main": [
+        [
+          {
+            "node": "Drive - Download Avatar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Drive - Search Avatar": {
+      "main": [
+        [
+          {
+            "node": "Drive - Download Avatar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Drive - Download Avatar": {
+      "main": [
+        [
+          {
+            "node": "Normalize Avatar Binary Image1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Inputs (replace in real flow)1": {
+      "main": [
+        [
+          {
+            "node": "Normalize baby_id -> baby_code",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ElevenLabs TTS (MP3 binary)1": {
+      "main": [
+        [
+          {
+            "node": "Normalize ElevenLabs Binary → audio1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hedra - Create Image Asset1": {
+      "main": [
+        [
+          {
+            "node": "Hedra - Upload Image File1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hedra - Upload Image File1": {
+      "main": [
+        [
+          {
+            "node": "Hedra - Get Models1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hedra - Create Audio Asset1": {
+      "main": [
+        [
+          {
+            "node": "Hedra - Upload Audio File1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hedra - Upload Audio File1": {
+      "main": [
+        [
+          {
+            "node": "Hedra - Get Models1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hedra - Get Models1": {
+      "main": [
+        [
+          {
+            "node": "Pick Hedra Model1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hedra - Create Generation1": {
+      "main": [
+        [
+          {
+            "node": "Hedra - Get Status1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hedra - Get Status1": {
+      "main": [
+        [
+          {
+            "node": "Check Status & URL",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Status & URL": {
+      "main": [
+        [
+          {
+            "node": "IF Ready to Download?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Ready to Download?": {
+      "main": [
+        [
+          {
+            "node": "Download MP4 (presigned)1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Wait 10s (Polling)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 10s (Polling)": {
+      "main": [
+        [
+          {
+            "node": "Hedra - Get Status1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download MP4 (presigned)1": {
+      "main": [
+        [
+          {
+            "node": "Normalize MP4 Binary → video1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Avatar Binary Image1": {
+      "main": [
+        [
+          {
+            "node": "Hedra - Upload Image File1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize ElevenLabs Binary → audio1": {
+      "main": [
+        [
+          {
+            "node": "Hedra - Upload Audio File1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick Hedra Model1": {
+      "main": [
+        [
+          {
+            "node": "Hedra - Create Generation1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize MP4 Binary → video1": {
+      "main": [
+        [
+          {
+            "node": "Drive - Upload MP4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook1": {
+      "main": [
+        [
+          {
+            "node": "Set Inputs (replace in real flow)1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": false,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "staticData": null,
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "pinData": {},
+  "versionId": "0ed46862-9f58-4e1c-a0ce-25a65a2865a7",
+  "activeVersionId": "97cef1fa-69a9-4ad0-8b46-c0d5471da5c5",
+  "versionCounter": 115,
+  "triggerCount": 1,
+  "shared": [
+    {
+      "updatedAt": "2026-01-31T15:59:00.390Z",
+      "createdAt": "2026-01-31T15:59:00.390Z",
+      "role": "workflow:owner",
+      "workflowId": "lKRO0XpzVERtyBcFbNutG",
+      "projectId": "y8b4LiSyF1DyY2lp",
+      "project": {
+        "updatedAt": "2026-01-31T15:07:40.218Z",
+        "createdAt": "2026-01-31T14:48:59.124Z",
+        "id": "y8b4LiSyF1DyY2lp",
+        "name": "RoRo Assistant <ronnie.c@goeasyaiflows.com>",
+        "type": "personal",
+        "icon": null,
+        "description": null,
+        "creatorId": "7af83260-c29c-40f1-8b27-cae14b5d694e",
+        "projectRelations": [
+          {
+            "updatedAt": "2026-01-31T14:48:59.124Z",
+            "createdAt": "2026-01-31T14:48:59.124Z",
+            "userId": "7af83260-c29c-40f1-8b27-cae14b5d694e",
+            "projectId": "y8b4LiSyF1DyY2lp",
+            "user": {
+              "updatedAt": "2026-02-01T19:54:11.638Z",
+              "createdAt": "2026-01-31T14:48:59.124Z",
+              "id": "7af83260-c29c-40f1-8b27-cae14b5d694e",
+              "email": "ronnie.c@goeasyaiflows.com",
+              "firstName": "RoRo",
+              "lastName": "Assistant",
+              "personalizationAnswers": {
+                "version": "v4",
+                "personalization_survey_submitted_at": "2026-01-31T15:39:28.282Z",
+                "personalization_survey_n8n_version": "2.3.2",
+                "companySize": "<20",
+                "companyType": "saas",
+                "role": "customer-support",
+                "reportedSource": "youtube"
+              },
+              "settings": {
+                "firstSuccessfulWorkflowId": "lKRO0XpzVERtyBcFbNutG",
+                "userActivated": true,
+                "userActivatedAt": 1769975650604
+              },
+              "disabled": false,
+              "mfaEnabled": false,
+              "lastActiveAt": "2026-02-01",
+              "isPending": false
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "tags": [],
+  "activeVersion": {
+    "updatedAt": "2026-02-02T00:52:45.959Z",
+    "createdAt": "2026-02-02T00:52:45.959Z",
+    "versionId": "97cef1fa-69a9-4ad0-8b46-c0d5471da5c5",
+    "workflowId": "lKRO0XpzVERtyBcFbNutG",
+    "nodes": [
+      {
+        "parameters": {
+          "jsCode": "// Normalize baby_id into baby_code (001, 002, ...)\nconst raw = ($json.baby_id_raw ?? '').toString();\nconst m = raw.match(/(\\d+)/);\nif (!m) throw new Error(`Invalid baby_id: ${raw}`);\nconst n = parseInt(m[1], 10);\nif (!Number.isFinite(n) || n <= 0) throw new Error(`Invalid baby_id: ${raw}`);\nconst baby_code = String(n).padStart(3, '0');\n\n// Pull avatar fileId from webhook if provided\nconst avatarUrl = $json.body?.avatarUrl ?? $json.avatarUrl ?? '';\nlet avatar_file_id = $json.body?.avatarFileId ?? $json.avatarFileId ?? '';\nif (!avatar_file_id && avatarUrl) {\n  const mm = String(avatarUrl).match(/\\/d\\/([^\\/]+)/);\n  if (mm) avatar_file_id = mm[1];\n}\n\n// basic slug for filenames\nconst slug = ($json.scriptText || 'video')\n  .toLowerCase()\n  .replace(/[^a-z0-9]+/g, '-')\n  .replace(/(^-|-$)/g, '')\n  .slice(0, 40) || 'video';\n\nreturn [{ json: { ...$json, baby_code, slug, avatar_file_id } }];"
+        },
+        "id": "71dd7e34-633d-4c3b-a265-91c8a34cc991",
+        "name": "Normalize baby_id -> baby_code",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          -1056,
+          1184
+        ]
+      },
+      {
+        "parameters": {
+          "authentication": "oAuth2",
+          "operation": "list",
+          "useQueryString": true,
+          "queryString": "={{`'${$json.avatarFolderId}' in parents and trashed = false and name contains 'baby_${$json.baby_code}'`}}",
+          "limit": 1,
+          "options": {}
+        },
+        "id": "25e723fe-1d89-40d8-9606-461ccabe6c3e",
+        "name": "Drive - Search Avatar",
+        "type": "n8n-nodes-base.googleDrive",
+        "typeVersion": 1,
+        "position": [
+          -832,
+          1184
+        ],
+        "credentials": {
+          "googleDriveOAuth2Api": {
+            "id": "GXqcHjxoD3wmCcKq",
+            "name": "Google_AZTeam_Drive"
+          }
+        }
+      },
+      {
+        "parameters": {
+          "authentication": "oAuth2",
+          "operation": "download",
+          "fileId": "={{$json.avatar_file_id || $json.id}}",
+          "options": {}
+        },
+        "id": "b3e498ce-6003-4993-bdfd-eefeb3f1f8f0",
+        "name": "Drive - Download Avatar",
+        "type": "n8n-nodes-base.googleDrive",
+        "typeVersion": 1,
+        "position": [
+          -592,
+          1184
+        ],
+        "credentials": {
+          "googleDriveOAuth2Api": {
+            "id": "GXqcHjxoD3wmCcKq",
+            "name": "Google_AZTeam_Drive"
+          }
+        }
+      },
+      {
+        "parameters": {
+          "values": {
+            "string": [
+              {
+                "name": "baby_id_raw",
+                "value": "={{$json.body?.baby_id ?? $json.baby_id ?? ''}}"
+              },
+              {
+                "name": "scriptText",
+                "value": "={{$json.body?.script ?? $json.script ?? 'A quick daycare promo script goes here.'}}"
+              },
+              {
+                "name": "avatarFolderId",
+                "value": "15nnhwH1k_0pSi1v-OrqbFim0HMJJPdxF"
+              },
+              {
+                "name": "driveFolderId",
+                "value": "1xXyWn8mtROPowRKsMPCW3qgzmxLhh36Q"
+              },
+              {
+                "name": "hedraBaseUrl",
+                "value": "https://api.hedra.com/web-app/public"
+              },
+              {
+                "name": "aspect_ratio",
+                "value": "9:16"
+              },
+              {
+                "name": "resolution",
+                "value": "540p"
+              },
+              {
+                "name": "elevenVoiceUrl",
+                "value": "=https://api.elevenlabs.io/v1/text-to-speech/gJx1vCzNCD1EQHT212Ls"
+              }
+            ],
+            "number": [
+              {
+                "name": "duration_ms",
+                "value": 15000
+              }
+            ]
+          },
+          "options": {}
+        },
+        "id": "9cfe76f8-ed90-4941-8c2c-c154ec3ee192",
+        "name": "Set Inputs (replace in real flow)1",
+        "type": "n8n-nodes-base.set",
+        "typeVersion": 2,
+        "position": [
+          -1264,
+          1248
+        ]
+      },
+      {
+        "parameters": {
+          "method": "POST",
+          "url": "={{$json.elevenVoiceUrl}}",
+          "authentication": "genericCredentialType",
+          "genericAuthType": "httpHeaderAuth",
+          "sendHeaders": true,
+          "headerParameters": {
+            "parameters": [
+              {
+                "name": "=content-type",
+                "value": "=application/json"
+              },
+              {
+                "name": "=accept",
+                "value": "=audio/mpeg"
+              }
+            ]
+          },
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ text: $json.scriptText, model_id: \"eleven_monolingual_v1\" }) }}",
+          "options": {
+            "response": {
+              "response": {
+                "responseFormat": "file"
+              }
+            }
+          }
+        },
+        "id": "bcd77384-55d0-49ac-83a5-8412ddc4cc57",
+        "name": "ElevenLabs TTS (MP3 binary)1",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4,
+        "position": [
+          -768,
+          1472
+        ],
+        "credentials": {
+          "httpHeaderAuth": {
+            "id": "GBtKBXlCnjhX91PM",
+            "name": "Eleven_Labs_API"
+          }
+        }
+      },
+      {
+        "parameters": {
+          "method": "POST",
+          "url": "={{$node['Set Inputs (replace in real flow)1'].json.hedraBaseUrl + '/assets'}}",
+          "authentication": "genericCredentialType",
+          "genericAuthType": "httpHeaderAuth",
+          "sendHeaders": true,
+          "headerParameters": {
+            "parameters": [
+              {
+                "name": "=content-type",
+                "value": "=application/json"
+              }
+            ]
+          },
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={\"name\":\"avatar.png\",\"type\":\"image\"}",
+          "options": {}
+        },
+        "id": "b5ed4d91-64d8-49ba-babe-d1f2c9c105e5",
+        "name": "Hedra - Create Image Asset1",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4,
+        "position": [
+          -320,
+          1072
+        ],
+        "credentials": {
+          "httpHeaderAuth": {
+            "id": "QudHuJxH99e8NApE",
+            "name": "Hedra_API"
+          }
+        }
+      },
+      {
+        "parameters": {
+          "method": "POST",
+          "url": "={{$node['Set Inputs (replace in real flow)1'].json.hedraBaseUrl + '/assets/' + $node['Hedra - Create Image Asset1'].json.id + '/upload'}}",
+          "authentication": "genericCredentialType",
+          "genericAuthType": "httpHeaderAuth",
+          "sendBody": true,
+          "contentType": "multipart-form-data",
+          "bodyParameters": {
+            "parameters": [
+              {
+                "parameterType": "formBinaryData",
+                "name": "=file",
+                "inputDataFieldName": "=image"
+              }
+            ]
+          },
+          "options": {}
+        },
+        "id": "949df114-63ca-4b1f-8c21-43f19eac08c6",
+        "name": "Hedra - Upload Image File1",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4,
+        "position": [
+          -80,
+          1072
+        ],
+        "credentials": {
+          "httpHeaderAuth": {
+            "id": "QudHuJxH99e8NApE",
+            "name": "Hedra_API"
+          }
+        }
+      },
+      {
+        "parameters": {
+          "method": "POST",
+          "url": "={{$node['Set Inputs (replace in real flow)1'].json.hedraBaseUrl + '/assets'}}",
+          "authentication": "genericCredentialType",
+          "genericAuthType": "httpHeaderAuth",
+          "sendHeaders": true,
+          "headerParameters": {
+            "parameters": [
+              {
+                "name": "=content-type",
+                "value": "=application/json"
+              }
+            ]
+          },
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={\"name\":\"voice.mp3\",\"type\":\"audio\"}",
+          "options": {}
+        },
+        "id": "c5d82221-8232-4b7b-a946-1763f34c0170",
+        "name": "Hedra - Create Audio Asset1",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4,
+        "position": [
+          -320,
+          1440
+        ],
+        "credentials": {
+          "httpHeaderAuth": {
+            "id": "QudHuJxH99e8NApE",
+            "name": "Hedra_API"
+          }
+        }
+      },
+      {
+        "parameters": {
+          "method": "POST",
+          "url": "={{$node['Set Inputs (replace in real flow)1'].json.hedraBaseUrl + '/assets/' + $node['Hedra - Create Audio Asset1'].json.id + '/upload'}}",
+          "authentication": "genericCredentialType",
+          "genericAuthType": "httpHeaderAuth",
+          "sendBody": true,
+          "contentType": "multipart-form-data",
+          "bodyParameters": {
+            "parameters": [
+              {
+                "parameterType": "formBinaryData",
+                "name": "=file",
+                "inputDataFieldName": "=audio"
+              }
+            ]
+          },
+          "options": {}
+        },
+        "id": "21106a24-7e67-4940-89bc-3f4990048c03",
+        "name": "Hedra - Upload Audio File1",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4,
+        "position": [
+          -80,
+          1440
+        ],
+        "credentials": {
+          "httpHeaderAuth": {
+            "id": "QudHuJxH99e8NApE",
+            "name": "Hedra_API"
+          }
+        }
+      },
+      {
+        "parameters": {
+          "url": "={{$node['Set Inputs (replace in real flow)1'].json.hedraBaseUrl + '/models'}}",
+          "authentication": "genericCredentialType",
+          "genericAuthType": "httpHeaderAuth",
+          "options": {}
+        },
+        "id": "4df2e070-9ab9-4b7b-8825-ff6a33cad10d",
+        "name": "Hedra - Get Models1",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4,
+        "position": [
+          160,
+          1248
+        ],
+        "credentials": {
+          "httpHeaderAuth": {
+            "id": "QudHuJxH99e8NApE",
+            "name": "Hedra_API"
+          }
+        }
+      },
+      {
+        "parameters": {
+          "method": "POST",
+          "url": "={{$node['Set Inputs (replace in real flow)1'].json.hedraBaseUrl + '/generations'}}",
+          "authentication": "genericCredentialType",
+          "genericAuthType": "httpHeaderAuth",
+          "sendHeaders": true,
+          "headerParameters": {
+            "parameters": [
+              {
+                "name": "=content-type",
+                "value": "=application/json"
+              }
+            ]
+          },
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({\n    type: 'video',\n    ai_model_id: $node['Pick Hedra Model1'].json.model_id,\n    start_keyframe_id: $node['Hedra - Create Image Asset1'].json.id,\n    audio_id: $node['Hedra - Create Audio Asset1'].json.id,\n    generated_video_inputs: {\n      text_prompt: $node['Set Inputs (replace in real flow)1'].json.scriptText,\n      resolution: $node['Set Inputs (replace in real flow)1'].json.resolution,\n      aspect_ratio: $node['Set Inputs (replace in real flow)1'].json.aspect_ratio,\n      duration_ms: $node['Set Inputs (replace in real flow)1'].json.duration_ms,\n    },\n  }) }}",
+          "options": {}
+        },
+        "id": "a60570d1-e56a-4bdf-98d2-857eb848d89e",
+        "name": "Hedra - Create Generation1",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4,
+        "position": [
+          624,
+          1248
+        ],
+        "credentials": {
+          "httpHeaderAuth": {
+            "id": "QudHuJxH99e8NApE",
+            "name": "Hedra_API"
+          }
+        }
+      },
+      {
+        "parameters": {
+          "url": "={{$node['Set Inputs (replace in real flow)1'].json.hedraBaseUrl + '/generations/' + $node['Hedra - Create Generation1'].json.id + '/status'}}",
+          "authentication": "genericCredentialType",
+          "genericAuthType": "httpHeaderAuth",
+          "options": {}
+        },
+        "id": "3a3dccc2-31d1-4776-af18-1da6f7a6fb8f",
+        "name": "Hedra - Get Status1",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4,
+        "position": [
+          848,
+          1248
+        ],
+        "credentials": {
+          "httpHeaderAuth": {
+            "id": "QudHuJxH99e8NApE",
+            "name": "Hedra_API"
+          }
+        },
+        "continueOnFail": true
+      },
+      {
+        "parameters": {
+          "conditions": {
+            "string": [
+              {
+                "value1": "={{String($json.ready)}}",
+                "operation": "equals",
+                "value2": "true"
+              }
+            ]
+          },
+          "options": {}
+        },
+        "id": "8f49a451-45f1-4719-adad-2c8b26dc26bc",
+        "name": "IF Complete?1",
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2,
+        "position": [
+          1072,
+          1248
+        ]
+      },
+      {
+        "parameters": {
+          "conditions": {
+            "string": [
+              {
+                "value1": "={{$json.status}}",
+                "operation": "equals",
+                "value2": "error"
+              }
+            ]
+          },
+          "options": {}
+        },
+        "id": "35dc61ff-d068-4bf2-8785-266753e9882e",
+        "name": "IF Error?1",
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2,
+        "position": [
+          1056,
+          1536
+        ]
+      },
+      {
+        "parameters": {
+          "amount": 10,
+          "unit": "seconds"
+        },
+        "id": "aec37fe3-7b29-4dca-95dc-d5250f363786",
+        "name": "Wait 5s1",
+        "type": "n8n-nodes-base.wait",
+        "typeVersion": 1,
+        "position": [
+          1296,
+          1296
+        ],
+        "webhookId": "906c3329-f547-46b5-8c9c-faf2cd0a8b14"
+      },
+      {
+        "parameters": {
+          "url": "={{$json.download_url}}",
+          "options": {
+            "response": {
+              "response": {
+                "responseFormat": "file"
+              }
+            }
+          }
+        },
+        "id": "d587e7fc-b460-425e-8f15-e1765f50eb20",
+        "name": "Download MP4 (presigned)1",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4,
+        "position": [
+          1504,
+          1168
+        ]
+      },
+      {
+        "parameters": {
+          "authentication": "oAuth2",
+          "binaryData": true,
+          "binaryPropertyName": "video",
+          "name": "={{$now.toFormat('yyyy-LL-dd') + '_baby_' + $json.baby_code + '_' + $json.slug + '.mp4'}}",
+          "options": {}
+        },
+        "id": "9e5efd86-78a3-4262-98af-616d31091276",
+        "name": "Drive - Upload MP",
+        "type": "n8n-nodes-base.googleDrive",
+        "typeVersion": 1,
+        "position": [
+          1952,
+          1248
+        ],
+        "credentials": {
+          "googleDriveOAuth2Api": {
+            "id": "GXqcHjxoD3wmCcKq",
+            "name": "Google_AZTeam_Drive"
+          }
+        }
+      },
+      {
+        "parameters": {
+          "jsCode": "// Rename incoming binary to binary.image\nif (!$binary || Object.keys($binary).length === 0) {\n  throw new Error('No binary found. Expected avatar image binary.');\n}\n\n// Prefer Google Drive download key 'data' if present\nconst srcName = $binary.data ? 'data' : ($binary['Photo 1'] ? 'Photo 1' : Object.keys($binary)[0]);\n\nreturn [{\n  json: $json,\n  binary: {\n    image: $binary[srcName]\n  }\n}];"
+        },
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          -1040,
+          1440
+        ],
+        "id": "ee1cdd6c-9ff6-4580-b1a5-96d3afe02f3a",
+        "name": "Normalize Avatar Binary Image1"
+      },
+      {
+        "parameters": {
+          "jsCode": "// Normalize ElevenLabs MP3 binary output to binary.audio\nif (!$binary || Object.keys($binary).length === 0) {\n  throw new Error(\"No binary from ElevenLabs. In the ElevenLabs HTTP node set Response Format = File and use your ElevenLabs credential.\");\n}\n\n// ElevenLabs often returns binary under 'data' but sometimes another key\nconst src = $binary.data ? \"data\" : Object.keys($binary)[0];\n\nreturn [{\n  json: $json,\n  binary: {\n    ...$binary,\n    audio: $binary[src]\n  }\n}];"
+        },
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          -576,
+          1456
+        ],
+        "id": "e2abfa68-9442-4300-b8eb-8a6244fda2fd",
+        "name": "Normalize ElevenLabs Binary → audio1"
+      },
+      {
+        "parameters": {
+          "jsCode": "// Pick a Hedra VIDEO model that supports audio + start frame\n// Input: items from Hedra - Get Models (1 item per model)\nconst items = $input.all().map(i => i.json).filter(Boolean);\nif (!items.length) throw new Error('No models returned from Hedra - Get Models');\n\nconst video = items.find(m => m.type === 'video' && (m.requires_audio_input === true || m.requires_audio_input === 'true') && (m.requires_start_frame === true || m.requires_start_frame === 'true'));\nconst fallback = items.find(m => m.type === 'video') || items[0];\nconst chosen = video || fallback;\n\nreturn [{ json: { ...chosen, model_id: chosen.id } }];"
+        },
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          368,
+          1248
+        ],
+        "id": "dab5dc40-e5e9-4937-bd6e-5149c078c2b7",
+        "name": "Pick Hedra Model1"
+      },
+      {
+        "parameters": {
+          "jsCode": "// Normalize downloaded MP4 binary to binary.video for Google Drive upload\nif (!$binary || Object.keys($binary).length === 0) {\n  throw new Error(\"No binary MP4 found. Make sure 'Download MP4 (presigned)' has Response Format = File.\");\n}\n\n// n8n often stores file binary under 'data'\nconst src = $binary.data ? \"data\" : Object.keys($binary)[0];\n\nreturn [{\n  json: $json,\n  binary: {\n    video: $binary[src]\n  }\n}];"
+        },
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          1712,
+          1248
+        ],
+        "id": "9c3fcbbf-cf82-42be-9dab-e251772a3354",
+        "name": "Normalize MP4 Binary → video1"
+      },
+      {
+        "parameters": {
+          "jsCode": "throw new Error($json.error_message || \"Hedra generation error\");"
+        },
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          1360,
+          1520
+        ],
+        "id": "371c0e3b-abf9-452b-9e62-2832aa4a7ff0",
+        "name": "Throw Hedra Error1"
+      },
+      {
+        "parameters": {
+          "httpMethod": "POST",
+          "path": "daycare-video-9f4c2a7b2d8e4c8f",
+          "options": {}
+        },
+        "type": "n8n-nodes-base.webhook",
+        "typeVersion": 2.1,
+        "position": [
+          -1520,
+          1248
+        ],
+        "id": "728946c6-63a7-4ee8-a77f-20b1be0ffd09",
+        "name": "Webhook1",
+        "webhookId": "8e73758c-fe9a-40f5-b8d4-22b9d4cf0f2f"
+      },
+      {
+        "id": "mergeHedraImage",
+        "name": "Merge Hedra Image Inputs",
+        "type": "n8n-nodes-base.merge",
+        "typeVersion": 2,
+        "position": [
+          640,
+          1040
+        ],
+        "parameters": {
+          "mode": "combine",
+          "combineMode": "mergeByIndex"
+        }
+      },
+      {
+        "id": "mergeHedraAudio",
+        "name": "Merge Hedra Audio Inputs",
+        "type": "n8n-nodes-base.merge",
+        "typeVersion": 2,
+        "position": [
+          640,
+          1240
+        ],
+        "parameters": {
+          "mode": "combine",
+          "combineMode": "mergeByIndex"
+        }
+      },
+      {
+        "id": "attachImageBin",
+        "name": "Attach Image Binary",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          896,
+          1040
+        ],
+        "parameters": {
+          "jsCode": "// Attach avatar binary (binary.image) to the Hedra image asset JSON\nconst img = $node['Normalize Avatar Binary Image1'].binary?.image || $node['Normalize Avatar Binary Image1'].binary?.data;\nif (!img) throw new Error('No avatar binary found on Normalize Avatar Binary Image1');\nreturn [{ json: $json, binary: { image: img } }];"
+        }
+      },
+      {
+        "id": "attachAudioBin",
+        "name": "Attach Audio Binary",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          896,
+          1240
+        ],
+        "parameters": {
+          "jsCode": "// Attach mp3 binary (binary.audio) to the Hedra audio asset JSON\nconst aud = $node['Normalize ElevenLabs Binary → audio1'].binary?.audio || $node['Normalize ElevenLabs Binary → audio1'].binary?.data;\nif (!aud) throw new Error('No audio binary found on Normalize ElevenLabs Binary → audio1');\nreturn [{ json: $json, binary: { audio: aud } }];"
+        }
+      },
+      {
+        "id": "normHedraStatus",
+        "name": "Normalize Hedra Status",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          1952,
+          176
+        ],
+        "parameters": {
+          "jsCode": "// Ensure we only proceed when a usable video URL exists\nconst url = $json.download_url || $json.url || $json.streaming_url || null;\nconst out = { ...$json, download_url: url };\nif (!url) {\n  out.status = 'processing';\n}\nreturn [{ json: out }];"
+        }
+      },
+      {
+        "id": "gateHedraReady",
+        "name": "Gate Hedra Ready",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          2000,
+          176
+        ],
+        "parameters": {
+          "jsCode": "// Gate Hedra readiness; tolerate transient Hedra API failures\nconst status = $json.status || '';\nconst downloadUrl = $json.download_url || '';\n\n// If Hedra request failed but continueOnFail is enabled, $json.status may be empty.\n// Treat as still processing so we loop.\nif (!status) {\n  return [{ json: { ...$json, ready: false } }];\n}\n\nif (status === 'error') {\n  throw new Error($json.error_message || 'Hedra generation failed');\n}\n\nconst ready = (status === 'complete' && typeof downloadUrl === 'string' && downloadUrl.length > 0);\nreturn [{ json: { ...$json, ready } }];"
+        }
+      }
+    ],
+    "connections": {
+      "Normalize baby_id -> baby_code": {
+        "main": [
+          [
+            {
+              "node": "Drive - Download Avatar",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Drive - Search Avatar": {
+        "main": [
+          [
+            {
+              "node": "Drive - Download Avatar",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Drive - Download Avatar": {
+        "main": [
+          [
+            {
+              "node": "Normalize Avatar Binary Image1",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Set Inputs (replace in real flow)1": {
+        "main": [
+          [
+            {
+              "node": "Normalize baby_id -> baby_code",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "ElevenLabs TTS (MP3 binary)1": {
+        "main": [
+          [
+            {
+              "node": "Normalize ElevenLabs Binary → audio1",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Hedra - Create Image Asset1": {
+        "main": [
+          [
+            {
+              "node": "Attach Image Binary",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Hedra - Upload Image File1": {
+        "main": [
+          [
+            {
+              "node": "Hedra - Create Audio Asset1",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Hedra - Create Audio Asset1": {
+        "main": [
+          [
+            {
+              "node": "Attach Audio Binary",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Hedra - Upload Audio File1": {
+        "main": [
+          [
+            {
+              "node": "Hedra - Get Models1",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Hedra - Get Models1": {
+        "main": [
+          [
+            {
+              "node": "Pick Hedra Model1",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Hedra - Create Generation1": {
+        "main": [
+          [
+            {
+              "node": "Hedra - Get Status1",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Hedra - Get Status1": {
+        "main": [
+          [
+            {
+              "node": "Gate Hedra Ready",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "IF Error?1": {
+        "main": [
+          [
+            {
+              "node": "Throw Hedra Error1",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Wait 5s1": {
+        "main": [
+          [
+            {
+              "node": "Hedra - Get Status1",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Download MP4 (presigned)1": {
+        "main": [
+          [
+            {
+              "node": "Normalize MP4 Binary → video1",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Normalize Avatar Binary Image1": {
+        "main": [
+          [
+            {
+              "node": "ElevenLabs TTS (MP3 binary)1",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Normalize ElevenLabs Binary → audio1": {
+        "main": [
+          [
+            {
+              "node": "Hedra - Create Image Asset1",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Pick Hedra Model1": {
+        "main": [
+          [
+            {
+              "node": "Hedra - Create Generation1",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Normalize MP4 Binary → video1": {
+        "main": [
+          [
+            {
+              "node": "Drive - Upload MP",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Webhook1": {
+        "main": [
+          [
+            {
+              "node": "Set Inputs (replace in real flow)1",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Attach Image Binary": {
+        "main": [
+          [
+            {
+              "node": "Hedra - Upload Image File1",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Attach Audio Binary": {
+        "main": [
+          [
+            {
+              "node": "Hedra - Upload Audio File1",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Normalize Hedra Status": {
+        "main": [
+          [
+            {
+              "node": "IF Complete?1",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Gate Hedra Ready": {
+        "main": [
+          [
+            {
+              "node": "IF Complete?1",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "IF Complete?1": {
+        "main": [
+          [
+            {
+              "node": "Wait 5s1",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Download MP4 (presigned)1",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "authors": "RoRo Assistant",
+    "name": null,
+    "description": null,
+    "autosaved": false,
+    "workflowPublishHistory": [
+      {
+        "createdAt": "2026-02-02T00:52:46.170Z",
+        "id": 184,
+        "workflowId": "lKRO0XpzVERtyBcFbNutG",
+        "versionId": "97cef1fa-69a9-4ad0-8b46-c0d5471da5c5",
+        "event": "activated",
+        "userId": "7af83260-c29c-40f1-8b27-cae14b5d694e"
+      },
+      {
+        "createdAt": "2026-02-02T02:09:02.235Z",
+        "id": 185,
+        "workflowId": "lKRO0XpzVERtyBcFbNutG",
+        "versionId": "97cef1fa-69a9-4ad0-8b46-c0d5471da5c5",
+        "event": "activated",
+        "userId": "7af83260-c29c-40f1-8b27-cae14b5d694e"
+      }
+    ]
+  }
+}
